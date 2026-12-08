@@ -22,9 +22,14 @@ export function receiptState(tx) {
 }
 
 export function verifyPlan(routes, mode, departure) {
+  if (!['demo', 'mta'].includes(mode)) throw new Error('Unknown evidence mode.');
+  if (!Array.isArray(routes) || routes.length < 1 || routes.length > 2) throw new Error('Provide one or two routes.');
+  if (JSON.stringify(routes).length > 4096) throw new Error('Itinerary too large.');
   const token = /^[A-Z0-9][A-Z0-9-]{0,23}$/;
   if (!Number.isInteger(departure) || departure < 1735689600 || departure >= 4102444800) throw new Error('Choose a departure from 2025 through 2099.');
   for (const route of routes) {
+    if (!Array.isArray(route) || route.length < 1 || route.length > 6) throw new Error('Provide one to six legs per route.');
+    if (route.some(leg => !Array.isArray(leg) || leg.length !== 5 || !Array.isArray(leg[4]) || typeof leg[0] !== 'string' || typeof leg[1] !== 'string' || leg[4].some(id => typeof id !== 'string'))) throw new Error('Invalid leg structure.');
     let previous = 0;
     let previousTarget;
     for (const [from, to, start, end, ids] of route) {
@@ -39,3 +44,4 @@ export function verifyPlan(routes, mode, departure) {
     }
   }
 }
+

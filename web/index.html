@@ -27,10 +27,12 @@
 <form id="plan">
 <div class="form-grid">
 <label>Evidence mode<select id="mode"><option value="demo">Harbor Exchange · fictional</option><option value="mta">NYC subway · official MTA elevator feed</option></select></label>
-<label>Departure time (UTC)<input id="departure" type="datetime-local" required></label>
+<label>Departure time (UTC)<input id="departure" type="datetime-local" step="1" required></label>
 </div>
 <fieldset><legend>Accessibility requirement</legend><label class="check"><input type="checkbox" id="step-free" checked required> Step-free entrances and transfers</label></fieldset>
 <p id="mode-help"></p>
+<div class="actions"><button id="save-plan" type="button">Download itinerary</button><label>Import itinerary JSON<input id="import-plan" type="file" accept=".json,application/json"></label></div>
+<p>Save public station and equipment IDs for reuse. Import replaces the planner after validation; each submission gets a new request ID.</p>
 <div id="routes"></div>
 <div class="actions"><button id="add-route" type="button">Add alternate route</button><button class="primary" type="submit">Prepare Studio transaction</button></div>
 <p id="plan-status" role="status"></p>
@@ -50,7 +52,7 @@
 <div class="form-grid"><label>Studio account address<input id="account" placeholder="0x…" pattern="0x[0-9a-fA-F]{40}" required></label><label>Request ID<input id="request" placeholder="32 lowercase hexadecimal characters" pattern="[0-9a-f]{32}" required></label></div>
 <button type="submit">Read finalized verdict</button>
 </form>
-<p id="read-status" role="status"></p><div id="report"></div>
+<p id="read-status" role="status"></p><button id="export-report" type="button" disabled>Download verified report</button><div id="report"></div>
 <form id="track"><label>Studio transaction hash<input id="tx" placeholder="0x…" pattern="0x[0-9a-fA-F]{64}" required></label><button type="submit">Track transaction</button></form>
 <p id="receipt" role="status"></p>
 </section>
@@ -58,3 +60,4 @@
 <footer class="shell"><a href="https://github.com/amzar1st/AccessRoute-">Source on GitHub ↗</a><a href="https://www.mta.info/elevator-escalator-status">Official MTA elevator status ↗</a></footer>
 </body>
 </html>
+

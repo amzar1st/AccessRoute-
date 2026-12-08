@@ -3,6 +3,8 @@ import { studionet } from 'genlayer-js/chains';
 import { TransactionHashVariant } from 'genlayer-js/types';
 import { addressPattern, hashPattern, recordKey, receiptState, verifyPlan } from './state.mjs';
 
+import { MAX_PLAN_BYTES, parsePlan, serializePlan, verifyRecord, exportRecord } from './portable.mjs';
+
 const rpc = createClient({ chain: studionet });
 const explorer = 'https://explorer-studio.genlayer.com';
 const byId = id => document.getElementById(id);
@@ -13,6 +15,8 @@ const demoRoutes = [
 const labels = { BLOCKED: 'Blocked', SUPPORTED: 'Step-free path supported', INSUFFICIENT: 'Insufficient evidence' };
 const sourceLabels = { READ: 'Source retrieved', UNAVAILABLE: 'Source unavailable', HASH_MISMATCH: 'Evidence commitment mismatch' };
 let config;
+let loadedRecord;
+let importing = 0;
 let reading = 0;
 let tracking = 0;
 
@@ -118,7 +122,7 @@ function prepare(event) {
   try {
     if (!config || !addressPattern.test(config.address)) throw new Error('StudioNet deployment configuration is unavailable.');
     const mode = byId('mode').value;
-    const departure = Date.parse(byId('departure').value + ':00Z') / 1000;
+    const departure = Date.parse(byId('departure').value + 'Z') / 1000;
     const routes = collect();
     verifyPlan(routes, mode, departure);
     const id = crypto.randomUUID().replaceAll('-', '');
@@ -185,6 +189,8 @@ async function read(account, request) {
   const status = byId('read-status');
   const id = ++reading;
   byId('report').replaceChildren();
+  loadedRecord = undefined;
+  byId('export-report').disabled = true;
   try {
     const key = recordKey(account, request);
     if (!config?.address) throw new Error('StudioNet deployment configuration is unavailable.');
@@ -196,8 +202,12 @@ async function read(account, request) {
       status.textContent = 'No finalized verdict for this account and request ID.';
       return;
     }
-    render(JSON.parse(result));
-    status.textContent = 'Finalized verdict loaded.';
+    const record = await verifyRecord(JSON.parse(result));
+    if (id !== reading) return;
+    render(record);
+    loadedRecord = { record, account, request };
+    byId('export-report').disabled = false;
+    status.textContent = 'Finalized verdict loaded · decision commitment verified.';
     const url = new URL(location.href);
     url.searchParams.set('record', key);
     history.replaceState(null, '', url);
@@ -250,6 +260,56 @@ function openSample(sample, trackReceipt = true) {
   }
 }
 
+function download(name, content) {
+  const url = URL.createObjectURL(new Blob([content], { type: 'application/json' }));
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = name;
+  anchor.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+byId('save-plan').addEventListener('click', () => {
+  try {
+    const departure = Date.parse(byId('departure').value + 'Z') / 1000;
+    download('accessroute-itinerary.json', serializePlan(byId('mode').value, departure, collect()));
+    byId('plan-status').textContent = 'Itinerary downloaded. No transaction was submitted.';
+  } catch (error) { byId('plan-status').textContent = error.message; }
+});
+byId('import-plan').addEventListener('change', async event => {
+  const id = ++importing;
+  const file = event.target.files[0];
+  if (!file) return;
+  try {
+    if (file.size > MAX_PLAN_BYTES) throw new Error('Itinerary file must be at most 16 KB.');
+    const plan = parsePlan(await file.text());
+    if (id !== importing) return;
+    byId('mode').value = plan.mode;
+    byId('departure').value = new Date(plan.departure * 1000).toISOString().slice(0, 19);
+    byId('routes').replaceChildren();
+    plan.routes.forEach(addRoute);
+    byId('handoff').hidden = true;
+    modeHelp();
+    byId('plan-status').textContent = 'Itinerary imported. Prepare a new Studio transaction when ready.';
+  } catch (error) {
+    if (id === importing) byId('plan-status').textContent = 'Import failed. ' + error.message;
+  } finally { if (id === importing) event.target.value = ''; }
+});
+byId('export-report').addEventListener('click', async () => {
+  const snapshot = loadedRecord;
+  if (!snapshot) return;
+  try {
+    const { record, account, request } = snapshot;
+    const content = await exportRecord(record, config.address, account, request);
+    if (snapshot !== loadedRecord) return;
+    download('accessroute-report-' + request + '.json', content);
+  } catch (error) { byId('read-status').textContent = error.message; }
+});
+// Editing a plan invalidates previously prepared arguments.
+byId('plan').addEventListener('input', () => { byId('handoff').hidden = true; });
+byId('routes').addEventListener('click', () => { byId('handoff').hidden = true; });
+byId('add-route').addEventListener('click', () => { byId('handoff').hidden = true; });
+
 byId('load-demo').addEventListener('click', loadDemo);
 byId('mode').addEventListener('change', modeHelp);
 byId('add-route').addEventListener('click', () => addRoute([['', '', 0, 5, []]]));
@@ -292,3 +352,4 @@ try {
 } catch (error) {
   byId('read-status').textContent = error.message;
 }
+
